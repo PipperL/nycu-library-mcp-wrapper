@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-23
+
 ### Added
 
 - `search` 顯示電子版或實體館藏（電子資源沒有館別資料，先前看起來像沒有館藏），不可借閱時顯示原因與到期日。
@@ -148,7 +150,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2. **`server.tool()` → `server.registerTool()`**：自己加過工具的話，需要照新的 config-object 簽名改寫。
 3. **`auth-handler.ts` 也要同步更新**：只換 `mcp-server.ts` 不夠——`reauth` 工具依賴 `auth-handler.ts` 裡新增的 `/reauth/:nonce` 路由跟 `/callback` 的 `mode` 分流邏輯，缺一不可。
 
-[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.2...HEAD
+[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.2...v1.8.0
 [1.7.2]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.2...v1.7.0
