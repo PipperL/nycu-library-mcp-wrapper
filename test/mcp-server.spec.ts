@@ -26,6 +26,7 @@ describe("normalizeCatalogItem", () => {
       author: "王小明",
       year: "2024",
       type: "book",
+      access: "physical",
       primo_id: "abc123",
       link: "https://example.com/abc123",
       locations: [{ location: "總圖", status: "available", callNumber: "QA76.9" }],
@@ -35,9 +36,10 @@ describe("normalizeCatalogItem", () => {
       author: "王小明",
       year: "2024",
       resourceType: "book",
+      access: "physical",
       primoId: "abc123",
       link: "https://example.com/abc123",
-      locations: [{ location: "總圖", availability: "available", callNumber: "QA76.9" }],
+      locations: [{ location: "總圖", availability: "available", callNumber: "QA76.9", unavailableReason: "", dueDate: "" }],
     });
   });
 
@@ -48,6 +50,7 @@ describe("normalizeCatalogItem", () => {
       author: "",
       year: "",
       resourceType: "",
+      access: "",
       primoId: "",
       link: "",
       locations: [],
@@ -66,6 +69,7 @@ describe("normalizeLoan / normalizeRequest / normalizePurchaseRequest", () => {
       author: "李四",
       due_date: "2026-09-10",
       loan_date: "2026-08-10",
+      last_renew_date: "2026-08-20",
       circ_desk: "總圖服務台",
       resource_type: "book",
       loan_fine: "NT$50",
@@ -75,6 +79,7 @@ describe("normalizeLoan / normalizeRequest / normalizePurchaseRequest", () => {
       author: "李四",
       dueDate: "2026-09-10",
       loanDate: "2026-08-10",
+      lastRenewDate: "2026-08-20",
       circDesk: "總圖服務台",
       resourceType: "book",
       loanFine: "NT$50",
@@ -87,6 +92,7 @@ describe("normalizeLoan / normalizeRequest / normalizePurchaseRequest", () => {
       author: "",
       dueDate: "",
       loanDate: "",
+      lastRenewDate: "",
       circDesk: "",
       resourceType: "",
       loanFine: "",
@@ -337,6 +343,44 @@ describe("buildAccountResult", () => {
     expect(result.content[0].text).not.toContain("預約中");
     expect(result.content[0].text).not.toContain("採購申請");
     expect(result.structuredContent.summary).toBe("0 loans, 0 requests, 0 purchase requests.");
+  });
+});
+
+describe("館藏與借閱的顯示內容", () => {
+  const catalog = (item: any) => buildCatalogResult({ data: [{ title: "書", ...item }] }, 5).content[0].text;
+  const loan = (raw: any) => buildAccountResult({ data: { loans: [{ title: "書", author: "某人", ...raw }] } }).content[0].text;
+
+  it("標示電子版或實體館藏，未知的值原樣顯示", () => {
+    expect(catalog({ access: "online", locations: [] })).toContain("- Access: 電子版（線上使用）");
+    expect(catalog({ access: "physical" })).toContain("- Access: 實體館藏");
+    expect(catalog({ access: "other" })).toContain("- Access: other");
+    expect(catalog({})).not.toContain("Access");
+  });
+
+  it("不可借閱時顯示原因與到期日", () => {
+    const at = (loc: any) => catalog({ locations: [{ location: "總圖", callNumber: "1", ...loc }] });
+    expect(at({ status: "unavailable", unavailableReason: "Loan", dueDate: "2026-12-30T15:59:00.938Z" })).toContain(
+      "總圖｜1｜不可借閱（借出中，2026/12/30 到期）"
+    );
+    expect(at({ status: "unavailable", unavailableReason: "Acquisition" })).toContain("不可借閱（採購中）\n");
+    expect(at({ status: "unavailable", unavailableReason: "In Process" })).toContain("不可借閱（處理中）\n");
+    expect(at({ status: "unavailable", unavailableReason: "Missing" })).toContain("不可借閱（Missing）\n");
+    expect(at({ status: "available", unavailableReason: null })).toContain("總圖｜1｜可借閱\n");
+  });
+
+  it("借閱顯示借出日期、最後續借、借出館別；日期用台灣時間", () => {
+    const text = loan({
+      due_date: "2026-12-30T15:59:00.000Z",
+      loan_date: "2026-11-30T17:00:00.000Z", // 台灣時間 12/1 01:00
+      last_renew_date: "2026-12-15T02:00:00.000Z",
+      circ_desk: "總圖櫃台",
+    });
+    expect(text).toContain("到期日：2026/12/30");
+    expect(text).toContain("   - 借出日期：2026/12/1　最後續借：2026/12/15　借出館別：總圖櫃台\n");
+  });
+
+  it("借閱缺少這些欄位時不顯示空白項目", () => {
+    expect(loan({ due_date: "2026-12-30T15:59:00.000Z" })).not.toMatch(/借出|續借/);
   });
 });
 

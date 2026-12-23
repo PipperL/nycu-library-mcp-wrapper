@@ -10,6 +10,8 @@ export interface LocationInfo {
   location: string;
   availability: string;
   callNumber: string;
+  unavailableReason: string;
+  dueDate: string;
 }
 
 export interface CatalogItem {
@@ -17,6 +19,7 @@ export interface CatalogItem {
   author: string;
   year: string;
   resourceType: string;
+  access: string;
   primoId: string;
   link: string;
   locations: LocationInfo[];
@@ -28,12 +31,15 @@ export function normalizeCatalogItem(raw: any): CatalogItem {
     author: raw.author ?? "",
     year: raw.year ?? "",
     resourceType: raw.type ?? "",
+    access: raw.access ?? "",
     primoId: raw.primo_id ?? "",
     link: raw.link ?? "",
     locations: (raw.locations ?? []).map((loc: any) => ({
       location: loc.location ?? "",
       availability: loc.status ?? "",
       callNumber: loc.callNumber ?? "",
+      unavailableReason: loc.unavailableReason ?? "",
+      dueDate: loc.dueDate ?? "",
     })),
   };
 }
@@ -45,6 +51,32 @@ const AVAILABILITY_LABELS: Record<string, string> = {
   available_in_institution: "他校館藏可借閱",
   unavailable: "不可借閱",
 };
+
+/** 電子資源沒有 locations，不標示的話看起來會像沒有館藏。 */
+const ACCESS_LABELS: Record<string, string> = {
+  online: "電子版（線上使用）",
+  physical: "實體館藏",
+};
+
+/** upstream locations[].unavailableReason 的已知值，未知的值直接顯示原字串。 */
+const UNAVAILABLE_REASON_LABELS: Record<string, string> = {
+  Loan: "借出中",
+  Acquisition: "採購中",
+  "In Process": "處理中",
+};
+
+/** upstream 給的是 UTC 時間，Worker 的時區也是 UTC，要指定台灣時間才不會差一天。 */
+const formatDate = (d: string) => (d ? new Date(d).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei" }) : "");
+
+/** 例如「不可借閱（借出中，2026/12/30 到期）」。 */
+function availabilityText(loc: LocationInfo): string {
+  const label = AVAILABILITY_LABELS[loc.availability] ?? loc.availability;
+  const details = [
+    UNAVAILABLE_REASON_LABELS[loc.unavailableReason] ?? loc.unavailableReason,
+    loc.dueDate && `${formatDate(loc.dueDate)} 到期`,
+  ].filter(Boolean);
+  return details.length ? `${label}（${details.join("，")}）` : label;
+}
 
 export function renderCatalogMarkdown(
   items: CatalogItem[],
@@ -63,11 +95,11 @@ export function renderCatalogMarkdown(
     if (it.author) md += `- Author: ${it.author}\n`;
     if (it.year) md += `- Year: ${it.year}\n`;
     if (it.resourceType) md += `- Type: ${it.resourceType}\n`;
+    if (it.access) md += `- Access: ${ACCESS_LABELS[it.access] ?? it.access}\n`;
     if (it.locations.length) {
       md += `- Locations:\n`;
       it.locations.forEach((loc) => {
-        const availLabel = AVAILABILITY_LABELS[loc.availability] ?? loc.availability;
-        md += `  - ${loc.location}｜${loc.callNumber}｜${availLabel}\n`;
+        md += `  - ${loc.location}｜${loc.callNumber}｜${availabilityText(loc)}\n`;
       });
     }
     if (it.link) md += `- Link: ${it.link}\n`;
@@ -79,9 +111,9 @@ export function renderCatalogMarkdown(
 export function renderCatalogModelContent(items: CatalogItem[], total: number): string {
   let out = `Catalog search returned ${total} items.\n`;
   items.forEach((it, i) => {
-    out += `${i + 1}. ${it.title}\n   Author: ${it.author}\n   Year: ${it.year}\n`;
+    out += `${i + 1}. ${it.title}\n   Author: ${it.author}\n   Year: ${it.year}\n   Access: ${it.access}\n`;
     it.locations.forEach((loc) => {
-      out += `   Location: ${loc.location} | CallNumber: ${loc.callNumber} | Status: ${loc.availability}\n`;
+      out += `   Location: ${loc.location} | CallNumber: ${loc.callNumber} | Status: ${loc.availability}${loc.unavailableReason && ` | Reason: ${loc.unavailableReason}`}${loc.dueDate && ` | Due: ${loc.dueDate}`}\n`;
     });
     out += `   Link: ${it.link}\n`;
   });
@@ -101,6 +133,7 @@ export interface LoanItem {
   author: string;
   dueDate: string;
   loanDate: string;
+  lastRenewDate: string;
   circDesk: string;
   resourceType: string;
   loanFine: string;
@@ -129,6 +162,7 @@ export function normalizeLoan(raw: any): LoanItem {
     author: raw.author ?? "",
     dueDate: raw.due_date ?? "",
     loanDate: raw.loan_date ?? "",
+    lastRenewDate: raw.last_renew_date ?? "",
     circDesk: raw.circ_desk ?? "",
     resourceType: raw.resource_type ?? "",
     loanFine: raw.loan_fine ?? "",
@@ -164,8 +198,6 @@ export function normalizePurchaseRequest(raw: any): PurchaseRequestItem {
   };
 }
 
-const formatDate = (d: string) => (d ? new Date(d).toLocaleDateString("zh-TW") : "");
-
 export function renderAccountMarkdown(loans: LoanItem[], requests: RequestItem[], purchaseRequests: PurchaseRequestItem[]): string {
   let md = `### My Library Account\n\n`;
   md += `${loans.length} loans, ${requests.length} requests, ${purchaseRequests.length} purchase requests\n\n`;
@@ -175,6 +207,12 @@ export function renderAccountMarkdown(loans: LoanItem[], requests: RequestItem[]
     loans.forEach((l, i) => {
       const due = formatDate(l.dueDate);
       md += `${i + 1}. **${l.title}**（${l.author}）\n   - 到期日：${due}${l.loanFine ? `　罰款：${l.loanFine}` : ""}\n`;
+      const history = [
+        l.loanDate && `借出日期：${formatDate(l.loanDate)}`,
+        l.lastRenewDate && `最後續借：${formatDate(l.lastRenewDate)}`,
+        l.circDesk && `借出館別：${l.circDesk}`,
+      ].filter(Boolean);
+      if (history.length) md += `   - ${history.join("　")}\n`;
     });
     md += `\n`;
   }
@@ -203,7 +241,7 @@ export function renderAccountMarkdown(loans: LoanItem[], requests: RequestItem[]
 export function renderAccountModelContent(loans: LoanItem[], requests: RequestItem[], purchaseRequests: PurchaseRequestItem[]): string {
   let out = `Account dashboard: ${loans.length} loans, ${requests.length} requests, ${purchaseRequests.length} purchase requests.\n`;
   loans.forEach((l, i) => {
-    out += `Loan ${i + 1}: ${l.title} | Author: ${l.author} | Due: ${l.dueDate} | Fine: ${l.loanFine || "none"}\n`;
+    out += `Loan ${i + 1}: ${l.title} | Author: ${l.author} | Due: ${l.dueDate} | Loaned: ${l.loanDate} | Renewed: ${l.lastRenewDate || "none"} | Desk: ${l.circDesk} | Fine: ${l.loanFine || "none"}\n`;
   });
   requests.forEach((r, i) => {
     out += `Request ${i + 1}: ${r.title} | Author: ${r.author} | Status: ${r.status} | Pickup: ${r.pickupLocation} | Requested: ${r.requestDate}\n`;
