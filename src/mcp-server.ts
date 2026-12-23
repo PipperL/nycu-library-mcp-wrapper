@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { Client, StreamableHTTPClientTransport, UnauthorizedError } from "@modelcontextprotocol/client";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp";
 import { z } from "zod";
+import { logEvent } from "./log";
 import {
   buildDeepDiveResult,
   buildJournalSearchResult,
@@ -270,12 +271,20 @@ async function callUpstreamTool(
     authProvider: { token: async () => accessToken },
   });
 
-  const client = new Client({ name: "nycu-library-mcp-wrapper", version: "1.7.0" });
+  const client = new Client({ name: "nycu-library-mcp-wrapper", version: "1.7.1" });
+
+  const startedAt = Date.now();
+  // 只記工具名稱跟結果，不記參數（查詢內容屬於使用者隱私）
+  const logCall = (outcome: string, error?: string) =>
+    logEvent("tool_call", { tool: toolName, outcome, ms: Date.now() - startedAt, error });
 
   try {
     await client.connect(transport);
-    return await client.callTool({ name: toolName, arguments: args });
+    const result = await client.callTool({ name: toolName, arguments: args });
+    logCall(result.isError ? "upstream_error" : "ok");
+    return result;
   } catch (e: any) {
+    logCall(e instanceof UnauthorizedError ? "auth_required" : "exception", e?.name);
     if (e instanceof UnauthorizedError) {
       throw new AuthRequiredError("NYCU 授權已過期，請重新登入。");
     }
@@ -499,7 +508,11 @@ export function createToolHandlers(env: Env, baseUrl: string) {
       const toolResult = await callUpstreamTool(accessToken, name, args);
       const payload = parseResearchPayload(toolResult);
       const error = upstreamErrorMessage(toolResult, payload);
-      if (error) return buildErrorResult(error);
+      if (error) {
+        // upstream 多半用 isError: false 回報錯誤，tool_call 會記成 ok，所以另外記一筆
+        logEvent("tool_upstream_error", { tool: name, code: payload?.error });
+        return buildErrorResult(error);
+      }
       return build(payload) ?? buildFallbackResult(toolResult, payload);
     } catch (e: any) {
       if (e instanceof AuthRequiredError) return buildAuthRequiredResult();
@@ -579,7 +592,7 @@ export function createToolHandlers(env: Env, baseUrl: string) {
 }
 
 function buildServer(env: Env, baseUrl: string) {
-  const server = new McpServer({ name: "nycu-library-mcp-wrapper", version: "1.7.0" });
+  const server = new McpServer({ name: "nycu-library-mcp-wrapper", version: "1.7.1" });
   const handlers = createToolHandlers(env, baseUrl);
 
   server.registerTool(

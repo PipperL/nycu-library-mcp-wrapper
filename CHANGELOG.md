@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-23
+
+### Added
+
+- 登入流程與工具呼叫的結構化 log（`src/log.ts`，寫到 Workers Logs），用來回追登入失敗：同一次登入的開始與結果用 `flow` 對應，`login_start` 之後沒有任何結果就代表卡在 NYCU 那端。不記錄 token、授權碼、查詢內容或借閱資料。查法見 SPEC §8.1。
+
 ## [1.7.0] - 2026-12-23
 
 上游的論文、教授與期刊功能已在官網正式公告，原本不能用的 `paper_deep_dive` 也已修好（2026-12-23 實測），這個版本跟進包裝。
@@ -123,7 +129,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2. **`server.tool()` → `server.registerTool()`**：自己加過工具的話，需要照新的 config-object 簽名改寫。
 3. **`auth-handler.ts` 也要同步更新**：只換 `mcp-server.ts` 不夠——`reauth` 工具依賴 `auth-handler.ts` 裡新增的 `/reauth/:nonce` 路由跟 `/callback` 的 `mode` 分流邏輯，缺一不可。
 
-[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.0...v1.6.1

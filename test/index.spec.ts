@@ -236,3 +236,53 @@ describe("/reauth/:nonce", () => {
     expect(parsed.grantId).toBe("test-grant-id");
   });
 });
+
+describe("登入流程的 log", () => {
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  const events = () => logSpy.mock.calls.map((c) => JSON.parse(String(c[0])));
+
+  beforeEach(async () => {
+    logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    fetchSpy = vi.spyOn(globalThis, "fetch");
+    await env.OAUTH_KV.put("nycu_dcr_client_id", "cached-client-id");
+    await env.OAUTH_KV.put("reauth_nonce:secret-nonce", JSON.stringify({ grantId: "secret-grant" }));
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    fetchSpy.mockRestore();
+  });
+
+  async function loginWith(tokenResponse: Response) {
+    const start = await callWorker(new IncomingRequest("https://example.com/reauth/secret-nonce"));
+    const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+    fetchSpy.mockResolvedValue(tokenResponse);
+    await callWorker(new IncomingRequest(`https://example.com/callback?code=secret-code&state=${state}`));
+    return state;
+  }
+
+  it("成功：開始與結果用同一個 flow，且不含任何機密值", async () => {
+    const state = await loginWith(Response.json({ access_token: "secret-token", expires_in: 259200 }));
+
+    const [start, success] = events();
+    expect(start).toMatchObject({ event: "login_start", mode: "reauth" });
+    expect(success).toMatchObject({ event: "login_success", flow: start.flow });
+    const all = JSON.stringify(events());
+    for (const secret of ["secret-token", "secret-code", "secret-nonce", "secret-grant", state]) {
+      expect(all).not.toContain(secret);
+    }
+  });
+
+  it("換 token 失敗：記下狀態碼與原因", async () => {
+    await loginWith(new Response('{"error":"invalid_grant"}', { status: 400 }));
+    const [start, failed] = events();
+    expect(failed).toMatchObject({ event: "login_failed", flow: start.flow, reason: "token_exchange", status: 400 });
+    expect(failed.detail).toContain("invalid_grant");
+  });
+
+  it("NYCU 帶 error 導回時，記下錯誤代碼", async () => {
+    await callWorker(new IncomingRequest("https://example.com/callback?error=access_denied"));
+    expect(events()[0]).toMatchObject({ event: "login_failed", oauthError: "access_denied" });
+  });
+});
