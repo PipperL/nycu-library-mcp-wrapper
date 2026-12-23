@@ -272,8 +272,15 @@ describe("remove_auth", () => {
   });
 });
 
-describe("論文／教授／期刊工具的共用流程", () => {
-  const CASES: [string, any][] = [
+describe("查詢工具的共用流程", () => {
+  const CASES: [string, any, any?][] = [
+    // search 會補上預設參數；max 是 wrapper 自己的參數，不傳給上游
+    [
+      "search",
+      { query: "x", max: 3 },
+      { query: "x", resource_type: "all", search_by: "title", access: "all", scope: "nycu", sort: "rank", offset: 0 },
+    ],
+    ["fetch", {}],
     ["search_academic_papers", { query: "x" }],
     ["get_paper_details", { paper_ids: ["10.1/x"] }],
     ["paper_deep_dive", { paper_id: "10.1/x" }],
@@ -300,13 +307,13 @@ describe("論文／教授／期刊工具的共用流程", () => {
     expect(mockCallTool).not.toHaveBeenCalled();
   });
 
-  it.each(CASES)("%s：用相同的名稱與參數呼叫上游；token 失效時指引 reauth", async (name, args) => {
+  it.each(CASES)("%s：用正確的名稱與參數呼叫上游；token 失效時指引 reauth", async (name, args, upstreamArgs) => {
     const handlers = await loggedInHandlers();
     mockCallTool.mockRejectedValue(new UnauthorizedError("token expired"));
 
     const result = await handlers[name](args);
 
-    expect(mockCallTool).toHaveBeenCalledWith({ name, arguments: args });
+    expect(mockCallTool).toHaveBeenCalledWith({ name, arguments: upstreamArgs ?? args });
     expect(result.isError).toBe(true);
     expect(result.content[0].text).toContain("reauth");
   });
