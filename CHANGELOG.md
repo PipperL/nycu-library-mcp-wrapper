@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
+上游的論文、教授與期刊功能已在官網正式公告，原本不能用的 `paper_deep_dive` 也已修好（2026-12-23 實測），這個版本跟進包裝。
+
+### Added
+
+- 7 個唯讀工具，名稱與參數跟上游相同，結果一律轉成逐筆的 Markdown：
+  - 論文：`search_academic_papers`、`get_paper_details`、`paper_deep_dive`
+  - 教授：`search_researchers`、`get_researcher_papers`
+  - 期刊：`journal_search`、`journal_subscriptions`
+- 上游用 `isError: false` 回報的錯誤（`REQUEST_FAILED`、`VALIDATION_ERROR` 等）會轉成 `isError: true`，並拿掉訊息裡的上游內部網址（只套用在新工具）。
+- 查無結果時明確說明；`get_paper_details` 會指出有幾個識別碼查不到（上游只會默默略過）。
+- 沒有包裝 `journal_subscribe`：它會改動使用者帳號，上游也標明只給期刊卡片使用、不由模型呼叫。
+
+### Changed
+
+- 更新 `upstream/snapshot.json`：跟 2026-10-08 相比，只有 `journal_subscribe` 的 description 與 annotations（`destructiveHint` 改為 `true`）不同。
+- `reauth` 的工具說明改成適用於所有查詢工具。
+
 ## [1.6.2] - 2026-10-08
 
 只有一項預防性的小改進，沒有對外行為改變。
@@ -104,7 +123,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 2. **`server.tool()` → `server.registerTool()`**：自己加過工具的話，需要照新的 config-object 簽名改寫。
 3. **`auth-handler.ts` 也要同步更新**：只換 `mcp-server.ts` 不夠——`reauth` 工具依賴 `auth-handler.ts` 裡新增的 `/reauth/:nonce` 路由跟 `/callback` 的 `mode` 分流邏輯，缺一不可。
 
-[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.2...HEAD
+[Unreleased]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/PipperL/nycu-library-mcp-wrapper/compare/v1.5.0...v1.6.0

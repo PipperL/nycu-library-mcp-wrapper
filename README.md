@@ -26,14 +26,21 @@
 |---|---|
 | `search` | 搜尋圖書館館藏。支援分頁（`offset`）、篩選（`resource_type`、`access`、`scope`、`sort`），以及控制對話框內顯示筆數的 `max` 參數。 |
 | `fetch` | 查詢你的帳戶儀表板——目前借閱中、預約中、採購申請，含到期日與各項狀態。 |
+| `search_academic_papers` | 依主題搜尋學術論文，可限定年份、改用語意搜尋，或改查台灣與人文社科資料（含碩博士論文）。 |
+| `get_paper_details` | 用 DOI 或 arXiv ID 取得論文摘要。 |
+| `paper_deep_dive` | 分析一篇論文的上下游：重要參考文獻、引用它的論文與綜述。 |
+| `search_researchers` | 依姓名或研究主題找陽明交大教授，含研究興趣與近期論文。 |
+| `get_researcher_papers` | 取得某位教授的著作清單，可依年份篩選。 |
+| `journal_search` | 找期刊，或看某本期刊最新一期的文章。 |
+| `journal_subscriptions` | 列出你追蹤的期刊與各刊最新一期。 |
 | `reauth` | 當 NYCU 授權過期時呼叫，取得一次性、10 分鐘內有效的重新登入連結——不需要重新走一次完整的 MCP 連線設定。 |
 | `remove_auth` | 手動清除目前快取的 NYCU 授權，用於登出或懷疑授權異常時。 |
 
-`search`／`fetch` 都會回傳：
+所有查詢工具都會回傳：
 - **`content`** —— 完整、可直接顯示的 Markdown，**保證包含逐筆資料，不會退化成單句摘要**——這是本專案的核心設計原則，因為這是唯一確保跨所有 MCP client（不論是否支援卡片渲染）模型都能看到完整內容的欄位
 - **`structuredContent`** —— 包含 `summary`、`viewType`、`normalized_data`、`model_content`，以及未經修改的 `original_payload`（供除錯或未來擴充使用；部分 client 可能會利用這個欄位做進一步的渲染，但不應該是模型取得資料的唯一途徑）
 
-四個工具都標記了 [MCP tool annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations)（`readOnlyHint`、`destructiveHint` 等），讓支援讀取這些提示的 client 可以判斷哪些呼叫需要跳出確認框、哪些不需要——但這只是建議性質，實際行為取決於該 client 是否採用。
+所有工具都標記了 [MCP tool annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations)（`readOnlyHint`、`destructiveHint` 等），讓支援讀取這些提示的 client 可以判斷哪些呼叫需要跳出確認框、哪些不需要——但這只是建議性質，實際行為取決於該 client 是否採用。
 
 ## 架構
 
@@ -64,8 +71,9 @@ mcp.lib.nycu.edu.tw
 
 ## 已知限制
 
-- **NYCU access token 每約 3 天過期，且沒有 refresh token。** 這是校方刻意的安全政策，不是 bug。過期時 `search`／`fetch` 會回傳明確指引，告訴模型呼叫 `reauth` 取得一次性重新登入連結——你點開連結、完成 NYCU 登入即可，不需要重新設定整個 MCP 連線。
-- 目前只包裝上游的 `search`／`fetch`。上游近期新增的論文與期刊類工具（`search_academic_papers`、`journal_search` 等）尚未包裝，打算等上游全部完成並正式公告後再跟進（見 [SPEC.md §4](./SPEC.md#4-security-model)）。
+- **NYCU access token 每約 3 天過期，且沒有 refresh token。** 這是校方刻意的安全政策，不是 bug。過期時查詢工具會回傳明確指引，告訴模型呼叫 `reauth` 取得一次性重新登入連結——你點開連結、完成 NYCU 登入即可，不需要重新設定整個 MCP 連線。
+- 上游的 `journal_subscribe`（追蹤／取消追蹤期刊）沒有包裝：它會改動你的帳號，上游也標明只給期刊卡片使用。要追蹤期刊，請用官方連接器的期刊卡片（見 [SPEC.md §4](./SPEC.md#4-security-model)）。
+- 論文工具只提供書目資料、摘要與連結，沒有全文。
 - Tool annotations（`readOnlyHint` 等）只是建議性質，實際上會不會影響某個 client 跳確認框的行為，取決於該 client 自己的實作，本專案無法保證。
 - 有 Vitest 自動化測試（`npm test`），GitHub Actions CI 會在每次 push／PR 時執行。`fetch` 裡「預約中」跟「採購申請」的欄位依上游自己的工具說明與 UI 程式碼對應，但開發用的帳號目前沒有這兩類紀錄，還沒用真實資料驗證過。
 - 部署與連線步驟以 Open WebUI 為範例撰寫（見 [INSTALL.md](./INSTALL.md)），若使用其他支援 MCP 的 client，OAuth 授權與工具呼叫的核心邏輯相同，但連線設定畫面會不同，請參考該 client 自己的 MCP 連線文件。
@@ -116,14 +124,21 @@ This wrapper sits between your AI workspace and the real NYCU Library MCP server
 |---|---|
 | `search` | Search the library catalog. Supports pagination (`offset`), filtering (`resource_type`, `access`, `scope`, `sort`), and a `max` param controlling how many results render in chat. |
 | `fetch` | Fetch your account dashboard — current loans, holds, and purchase requests, with due dates and per-item status. |
+| `search_academic_papers` | Search academic papers by topic, with year filters, semantic search, or a Taiwan/humanities scope (including theses). |
+| `get_paper_details` | Get paper abstracts by DOI or arXiv ID. |
+| `paper_deep_dive` | Analyze a paper's context: key references, and the papers and surveys citing it. |
+| `search_researchers` | Find NYCU faculty by name or research topic, with interests and recent papers. |
+| `get_researcher_papers` | List a professor's publications, optionally filtered by year. |
+| `journal_search` | Find journals, or browse a journal's latest issue. |
+| `journal_subscriptions` | List the journals you follow with their latest issues. |
 | `reauth` | Call this when your NYCU authorization has expired to get a one-time, 10-minute link to log back in — no need to redo the full MCP connection setup. |
 | `remove_auth` | Manually clears your cached NYCU authorization, for logging out or if you suspect the cached token is stale. |
 
-Both `search` and `fetch` return:
+All query tools return:
 - **`content`** — complete, display-ready Markdown that **always includes item-level data, never degrades to a bare summary** — this is the core design principle, since it's the only field guaranteed to reach the model across every MCP client regardless of card-rendering support
 - **`structuredContent`** — `summary`, `viewType`, `normalized_data`, `model_content`, and the untouched `original_payload` for debugging/future use; some clients may use this for richer rendering, but it should never be the model's only path to the data
 
-All four tools declare [MCP tool annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations) (`readOnlyHint`, `destructiveHint`, etc.) so clients that read them can decide which calls need explicit confirmation — this is advisory only, and actual behavior depends on the client.
+All tools declare [MCP tool annotations](https://modelcontextprotocol.io/specification/2025-11-25/server/tools#annotations) (`readOnlyHint`, `destructiveHint`, etc.) so clients that read them can decide which calls need explicit confirmation — this is advisory only, and actual behavior depends on the client.
 
 ## Architecture
 
@@ -154,8 +169,9 @@ See [SPEC.md](./SPEC.md) for the full technical design, upstream response schema
 
 ## Known Limitations
 
-- **NYCU Library access tokens expire every ~3 days with no refresh token.** This is a deliberate security policy on NYCU's side, not a bug. When it happens, `search`/`fetch` instruct the model to call `reauth`, which returns a one-time link — open it, log in, and you're done, no need to redo the whole MCP connection setup.
-- Only the upstream's `search`/`fetch` are wrapped. The upstream's recently added paper and journal tools (`search_academic_papers`, `journal_search`, etc.) are not wrapped yet; the plan is to follow up once the upstream has finished and officially announced them (see [SPEC.md §4](./SPEC.md#4-security-model)).
+- **NYCU Library access tokens expire every ~3 days with no refresh token.** This is a deliberate security policy on NYCU's side, not a bug. When it happens, the query tools instruct the model to call `reauth`, which returns a one-time link — open it, log in, and you're done, no need to redo the whole MCP connection setup.
+- The upstream's `journal_subscribe` (follow/unfollow journals) is not wrapped: it modifies your account, and the upstream marks it as for its journal card only. Use the journal card in the official connector to follow journals (see [SPEC.md §4](./SPEC.md#4-security-model)).
+- The paper tools provide metadata, abstracts and links only, not full text.
 - Tool annotations (`readOnlyHint`, etc.) are advisory only; whether a given client actually skips confirmation prompts based on them is outside this project's control.
 - Covered by an automated Vitest suite (`npm test`), run by GitHub Actions CI on every push/PR. `fetch`'s "holds" and "purchase requests" field mapping follows the upstream's own tool description and UI code, but hasn't been checked against real records yet, since the account used during development has none in those categories.
 - Deployment/connection steps are written against Open WebUI as the example (see [INSTALL.md](./INSTALL.md)). The core OAuth and tool-call logic is client-agnostic; connection UI will differ for other MCP clients — consult that client's own MCP connection docs.
