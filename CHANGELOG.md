@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `search` 顯示電子版或實體館藏（電子資源沒有館別資料，先前看起來像沒有館藏），不可借閱時顯示原因與到期日。
+- `fetch` 的借閱顯示借出日期、最後續借日期、借出館別。
+
+### Fixed
+
+- `fetch` 的日期改用台灣時間換算。先前用 UTC，台灣時間凌晨 0～8 點的日期會顯示成前一天。
+
 ## [1.7.2] - 2026-12-23
 
 ### Fixed
