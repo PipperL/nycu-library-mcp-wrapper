@@ -13,7 +13,7 @@ import {
   upstreamErrorMessage,
 } from "./research-tools";
 
-export const VERSION = "1.7.1";
+export const VERSION = "1.7.2";
 
 const UPSTREAM_MCP_URL = "https://mcp.lib.nycu.edu.tw/mcp";
 
