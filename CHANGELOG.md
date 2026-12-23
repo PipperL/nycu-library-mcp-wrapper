@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-23
+
 上游的論文、教授與期刊功能已在官網正式公告，原本不能用的 `paper_deep_dive` 也已修好（2026-12-23 實測），這個版本跟進包裝。
 
 ### Added
