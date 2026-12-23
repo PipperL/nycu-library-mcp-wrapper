@@ -271,3 +271,76 @@ describe("remove_auth", () => {
     expect(result.content[0].text).toContain("無需移除");
   });
 });
+
+describe("論文／教授／期刊工具的共用流程", () => {
+  const CASES: [string, any][] = [
+    ["search_academic_papers", { query: "x" }],
+    ["get_paper_details", { paper_ids: ["10.1/x"] }],
+    ["paper_deep_dive", { paper_id: "10.1/x" }],
+    ["search_researchers", { topic: "x" }],
+    ["get_researcher_papers", { researcher_id: "x" }],
+    ["journal_search", { query: "x" }],
+    ["journal_subscriptions", {}],
+  ];
+
+  async function loggedInHandlers(): Promise<any> {
+    await env.OAUTH_KV.put("nycu_token:grant-research", JSON.stringify({ access_token: "fake-access-token" }));
+    mockGetMcpAuthContext.mockReturnValue({ props: { grantId: "grant-research" } });
+    return createToolHandlers(env, BASE_URL);
+  }
+
+  it.each(CASES)("%s：沒有登入時回傳 auth-required，且不呼叫上游", async (name, args) => {
+    mockGetMcpAuthContext.mockReturnValue({ props: {} });
+    const handlers: any = createToolHandlers(env, BASE_URL);
+
+    const result = await handlers[name](args);
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("reauth");
+    expect(mockCallTool).not.toHaveBeenCalled();
+  });
+
+  it.each(CASES)("%s：用相同的名稱與參數呼叫上游；token 失效時指引 reauth", async (name, args) => {
+    const handlers = await loggedInHandlers();
+    mockCallTool.mockRejectedValue(new UnauthorizedError("token expired"));
+
+    const result = await handlers[name](args);
+
+    expect(mockCallTool).toHaveBeenCalledWith({ name, arguments: args });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("reauth");
+  });
+
+  it.each(CASES)("%s：上游用 isError: false 回報的錯誤，轉成 isError: true", async (name, args) => {
+    const handlers = await loggedInHandlers();
+    mockCallTool.mockResolvedValue({
+      content: [{ type: "text", text: '{"error":"REQUEST_FAILED","message":"404 for url http://192.0.2.1/x"}' }],
+      isError: false,
+    });
+
+    const result = await handlers[name](args);
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result)).not.toContain("192.0.2.1");
+  });
+
+  it("成功時回傳逐筆內容", async () => {
+    const handlers = await loggedInHandlers();
+    mockCallTool.mockResolvedValue({ structuredContent: { data: [{ title: "論文甲" }], viewType: "academic" }, content: [] });
+
+    const result = await handlers.search_academic_papers({ query: "x" });
+
+    expect(result.isError).toBeUndefined();
+    expect(result.content[0].text).toContain("論文甲");
+    expect(result.structuredContent.viewType).toBe("academic_papers");
+  });
+
+  it("上游回傳沒看過的形狀時，走 fallback 而不是拋錯", async () => {
+    const handlers = await loggedInHandlers();
+    mockCallTool.mockResolvedValue({ structuredContent: { surprise: true }, content: [] });
+
+    const result = await handlers.paper_deep_dive({ paper_id: "x" });
+
+    expect(result.content[0].text).toContain("unsupported");
+  });
+});

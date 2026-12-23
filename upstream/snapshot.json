@@ -1,5 +1,5 @@
 {
-  "captured_at": "2026-10-08T12:17:44.059Z",
+  "captured_at": "2026-12-23T06:47:12.457Z",
   "protocolVersion": "2025-06-18",
   "serverInfo": {
     "name": "NYCU Library MCP Server",
@@ -178,7 +178,7 @@
     },
     {
       "name": "journal_subscribe",
-      "description": "Manage journal subscriptions. Use ids from journal_search results.\n\nInputs:\n  - journal_ids: list of numeric journal ids (e.g. [123, 456])\n  - action: \"subscribe\" (default), \"unsubscribe\", or \"check\"\n\nReturns:\n  - subscribe: subscribed_count, journal details, and optionally not_found ids.\n  - unsubscribe: removed_count.\n  - check: subscribed (list of journal ids the student is subscribed to).",
+      "description": "Manage journal subscriptions. Use ids from journal_search results.\nApp-only tool invoked by journal widget controls, not by the model.\nSubscribe adds journal IDs to the authenticated student's saved follow list;\nunsubscribe removes them; check only reads membership. These operations\naffect the private follow list stored by the library, not publisher subscriptions or payments.\n\nInputs:\n  - journal_ids: list of numeric journal ids (e.g. [123, 456])\n  - action: \"subscribe\" (default), \"unsubscribe\", or \"check\"\n\nReturns:\n  - subscribe: subscribed_count, journal details, and optionally not_found ids.\n  - unsubscribe: removed_count.\n  - check: subscribed (list of journal ids the student is subscribed to).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -208,7 +208,7 @@
       },
       "annotations": {
         "readOnlyHint": false,
-        "destructiveHint": false,
+        "destructiveHint": true,
         "openWorldHint": false
       },
       "_meta": {

@@ -93,7 +93,7 @@ npx @modelcontextprotocol/inspector http://localhost:8787/mcp
 ```
 - Transport type：**Streamable HTTP**
 - URL：`http://localhost:8787/mcp`
-- 點 Connect → 會被導去 NYCU SSO 登入頁 → 成功後，Tools 分頁應該會看到四個工具：`search`、`fetch`、`reauth`、`remove_auth`
+- 點 Connect → 會被導去 NYCU SSO 登入頁 → 成功後，Tools 分頁應該會看到 11 個工具：`search`、`fetch`、`search_academic_papers`、`get_paper_details`、`paper_deep_dive`、`search_researchers`、`get_researcher_papers`、`journal_search`、`journal_subscriptions`、`reauth`、`remove_auth`
 
 建議至少測過一次完整的 `reauth` 流程：先呼叫 `remove_auth` 清掉目前的授權，再呼叫 `search` 確認會收到「請重新授權」的提示，接著呼叫 `reauth` 拿到連結、在瀏覽器打開完成 NYCU 登入，最後重試 `search` 確認恢復正常。
 
@@ -265,7 +265,7 @@ npx @modelcontextprotocol/inspector http://localhost:8787/mcp
 ```
 - Transport type: **Streamable HTTP**
 - URL: `http://localhost:8787/mcp`
-- Connect → you'll be redirected through NYCU SSO login → on success, four tools should appear in the Tools tab: `search`, `fetch`, `reauth`, `remove_auth`.
+- Connect → you'll be redirected through NYCU SSO login → on success, 11 tools should appear in the Tools tab: `search`, `fetch`, `search_academic_papers`, `get_paper_details`, `paper_deep_dive`, `search_researchers`, `get_researcher_papers`, `journal_search`, `journal_subscriptions`, `reauth`, `remove_auth`.
 
 It's worth exercising the full `reauth` path at least once: call `remove_auth` to clear your current authorization, call `search` and confirm you get a "please re-authenticate" prompt, call `reauth` to get a link, open it in a browser and complete NYCU login, then retry `search` and confirm it works again.
 
