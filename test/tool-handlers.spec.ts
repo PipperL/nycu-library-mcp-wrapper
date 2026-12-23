@@ -324,6 +324,19 @@ describe("論文／教授／期刊工具的共用流程", () => {
     expect(JSON.stringify(result)).not.toContain("192.0.2.1");
   });
 
+  it("log 記下工具名稱與結果，但不記查詢內容", async () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const handlers = await loggedInHandlers();
+    mockCallTool.mockResolvedValue({ structuredContent: { data: [] }, content: [] });
+
+    await handlers.search_academic_papers({ query: "private-query" });
+
+    const logged = logSpy.mock.calls.map((c) => String(c[0])).join();
+    logSpy.mockRestore();
+    expect(logged).toContain('"tool":"search_academic_papers","outcome":"ok"');
+    expect(logged).not.toContain("private-query");
+  });
+
   it("成功時回傳逐筆內容", async () => {
     const handlers = await loggedInHandlers();
     mockCallTool.mockResolvedValue({ structuredContent: { data: [{ title: "論文甲" }], viewType: "academic" }, content: [] });

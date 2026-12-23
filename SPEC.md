@@ -233,6 +233,21 @@ KV is used for several independent purposes, effectively partitioned by key pref
 
 When a tool call finds an expired or missing NYCU token, the query tools return the auth-required result described in §6, which instructs the model to call `reauth`. This is expected, routine behavior given NYCU's token policy, not a failure mode to work around.
 
+### 8.1 Logs
+
+`observability` is enabled in `wrangler.jsonc`, so Cloudflare already records every request to the Worker (retained 7 days at most). On top of that, `src/log.ts` writes structured JSON events, searchable in the dashboard under Workers Logs or live via `npx wrangler tail`:
+
+| Event | Fields | Meaning |
+|---|---|---|
+| `login_start` | `flow`, `mode`, `userAgent` | User was redirected to NYCU. |
+| `login_success` | `flow`, `mode`, `elapsedMs` | Token obtained. |
+| `login_failed` | `reason`, plus `flow`, `mode`, `status`, `detail` or `oauthError` when known | The callback arrived but login could not complete. |
+| `reauth_link_invalid` | — | Expired or already-used `reauth` link. |
+| `tool_call` | `tool`, `outcome`, `ms`, `error` | One upstream tool call. |
+| `tool_upstream_error` | `tool`, `code` | Upstream reported an error with `isError: false`. |
+
+`flow` is a random ID that ties one login's events together. **A `login_start` with no later event for the same `flow` means the user got stuck on NYCU's side** (library server or SSO); the Worker cannot see which page or why. Events never contain tokens, authorization codes, `state`, `grantId`, tool arguments or library records. Cloudflare's own request log does include callback URLs, subject to its automatic redaction; the codes in them are single-use and PKCE-bound.
+
 ## 9. Known Limitations
 
 - Automated test suite via Vitest + `@cloudflare/vitest-pool-workers` (see `test/`), covering the normalization/routing pure functions, the MCP tool handlers, and `auth-handler.ts`'s routes — including the `/callback` success paths for both `mode: "initial"` (real DCR + `/authorize` + `completeAuthorization` against the actual `@cloudflare/workers-oauth-provider` logic, ending in a redirect back to the downstream client with its own code/state) and `mode: "reauth"` (existing grant's token refreshed in place, stale `session:<grantId>` cleared). CI runs the suite on every push/PR. Only the NYCU-side token exchange (`fetch(TOKEN_URL, ...)`) is mocked in these tests; manual verification via [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is still the way to exercise a real NYCU login end-to-end.

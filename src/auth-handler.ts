@@ -1,3 +1,5 @@
+import { logEvent } from "./log";
+
 interface Env {
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: any; // 由 @cloudflare/workers-oauth-provider 自動注入
@@ -79,6 +81,7 @@ async function putNycuToken(env: Env, grantId: string, nycuToken: any): Promise<
  */
 async function redirectToNycuLogin(
   env: Env,
+  request: Request,
   redirectUri: string,
   pkceRecord: Record<string, any>
 ): Promise<Response> {
@@ -86,11 +89,16 @@ async function redirectToNycuLogin(
   const { codeVerifier, codeChallenge } = await pkcePair();
 
   const stateId = crypto.randomUUID();
+  // flow 只用來在 log 裡把同一次登入的開始跟結果對起來，跟 state 無關，記錄下來沒有風險。
+  // 有 login_start 卻沒有對應的 callback 事件，代表使用者卡在 NYCU 那端（圖書館或學校 SSO）。
+  const flow = crypto.randomUUID().slice(0, 8);
   await env.OAUTH_KV.put(
     `pkce:${stateId}`,
-    JSON.stringify({ codeVerifier, ...pkceRecord }),
+    JSON.stringify({ codeVerifier, flow, startedAt: Date.now(), ...pkceRecord }),
     { expirationTtl: 600 }
   );
+
+  logEvent("login_start", { flow, mode: pkceRecord.mode, userAgent: request.headers.get("user-agent") });
 
   const target = new URL(AUTHORIZE_URL);
   target.searchParams.set("response_type", "code");
@@ -113,7 +121,7 @@ export default {
     // -----------------------------------------------------------------
     if (url.pathname === "/authorize") {
       const oauthReqInfo = await env.OAUTH_PROVIDER.parseAuthRequest(request);
-      return redirectToNycuLogin(env, redirectUri, {
+      return redirectToNycuLogin(env, request, redirectUri, {
         mode: "initial",
         oauthReqInfo,
       });
@@ -129,6 +137,7 @@ export default {
       const record = await env.OAUTH_KV.get(nonceKey);
 
       if (!record) {
+        logEvent("reauth_link_invalid");
         return new Response(
           "此連結已失效或已使用過，請回到聊天視窗重新呼叫 reauth 取得新的連結。",
           { status: 400 }
@@ -139,7 +148,7 @@ export default {
       await env.OAUTH_KV.delete(nonceKey);
 
       const { grantId } = JSON.parse(record);
-      return redirectToNycuLogin(env, redirectUri, {
+      return redirectToNycuLogin(env, request, redirectUri, {
         mode: "reauth",
         grantId,
       });
@@ -154,15 +163,18 @@ export default {
       const code = url.searchParams.get("code");
       const stateId = url.searchParams.get("state");
       if (!code || !stateId) {
+        // OAuth 錯誤導回時會帶 error 參數（例如 access_denied）
+        logEvent("login_failed", { reason: "missing_code_or_state", oauthError: url.searchParams.get("error")?.slice(0, 100) });
         return new Response("Missing code/state", { status: 400 });
       }
 
       const stashed = await env.OAUTH_KV.get(`pkce:${stateId}`);
       if (!stashed) {
+        logEvent("login_failed", { reason: "state_expired_or_invalid" });
         return new Response("State expired or invalid", { status: 400 });
       }
       const parsed = JSON.parse(stashed);
-      const { codeVerifier, mode } = parsed;
+      const { codeVerifier, mode, flow, startedAt } = parsed;
 
       const clientId = await env.OAUTH_KV.get("nycu_dcr_client_id");
       const tokenResp = await fetch(TOKEN_URL, {
@@ -178,8 +190,10 @@ export default {
         }),
       });
       if (!tokenResp.ok) {
+        const detail = await tokenResp.text();
+        logEvent("login_failed", { flow, mode, reason: "token_exchange", status: tokenResp.status, detail: detail.slice(0, 200) });
         return new Response(
-          `Token exchange failed: ${await tokenResp.text()}`,
+          `Token exchange failed: ${detail}`,
           { status: 502 }
         );
       }
@@ -194,6 +208,7 @@ export default {
         // 讓下一次 search/fetch 強制重新對上游 initialize。
         await env.OAUTH_KV.delete(`session:${grantId}`);
 
+        logEvent("login_success", { flow, mode, elapsedMs: Date.now() - startedAt });
         return new Response(
           "重新授權成功！請回到原本的聊天視窗，重新送出剛才的查詢。",
           {
@@ -215,6 +230,7 @@ export default {
         scope: oauthReqInfo.scope,
         props: { grantId },
       });
+      logEvent("login_success", { flow, mode, elapsedMs: Date.now() - startedAt });
       return Response.redirect(redirectTo, 302);
     }
 

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 登入流程與工具呼叫的結構化 log（`src/log.ts`，寫到 Workers Logs），用來回追登入失敗：同一次登入的開始與結果用 `flow` 對應，`login_start` 之後沒有任何結果就代表卡在 NYCU 那端。不記錄 token、授權碼、查詢內容或借閱資料。查法見 SPEC §8.1。
+
 ## [1.7.0] - 2026-12-23
 
 上游的論文、教授與期刊功能已在官網正式公告，原本不能用的 `paper_deep_dive` 也已修好（2026-12-23 實測），這個版本跟進包裝。
