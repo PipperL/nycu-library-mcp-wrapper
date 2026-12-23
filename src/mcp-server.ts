@@ -271,7 +271,7 @@ async function callUpstreamTool(
     authProvider: { token: async () => accessToken },
   });
 
-  const client = new Client({ name: "nycu-library-mcp-wrapper", version: "1.7.0" });
+  const client = new Client({ name: "nycu-library-mcp-wrapper", version: "1.7.1" });
 
   const startedAt = Date.now();
   // 只記工具名稱跟結果，不記參數（查詢內容屬於使用者隱私）
@@ -592,7 +592,7 @@ export function createToolHandlers(env: Env, baseUrl: string) {
 }
 
 function buildServer(env: Env, baseUrl: string) {
-  const server = new McpServer({ name: "nycu-library-mcp-wrapper", version: "1.7.0" });
+  const server = new McpServer({ name: "nycu-library-mcp-wrapper", version: "1.7.1" });
   const handlers = createToolHandlers(env, baseUrl);
 
   server.registerTool(
