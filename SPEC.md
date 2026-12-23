@@ -28,7 +28,7 @@ This project is an independent, unofficial wrapper. It is not affiliated with, e
 
 - This wrapper does not attempt to add features the upstream server doesn't have (e.g. it does not implement checkout/renewal actions if the upstream API doesn't expose them).
 - It does not attempt to work around the upstream's ~3-day access token lifetime; there is no refresh-token grant offered by NYCU Library's authorization server, so re-authentication is expected and treated as normal behavior, not an error state to suppress.
-- It does not attempt to be a general-purpose OAuth proxy for arbitrary upstream MCP servers — the normalization logic in `mcp-server.ts` is written against this specific upstream's response shapes (protocol revision negotiation is left to the official MCP client SDK, see §7).
+- It does not attempt to be a general-purpose OAuth proxy for arbitrary upstream MCP servers — the normalization logic in `library-tools.ts` and `research-tools.ts` is written against this specific upstream's response shapes (protocol revision negotiation is left to the official MCP client SDK, see §7).
 
 ## 3. Architecture
 
@@ -95,7 +95,7 @@ This keeps the two OAuth legs cleanly separated: the AI workspace's own session 
 - **Reauth nonces are single-use and short-lived.** Each `reauth_nonce:<nonce>` is deleted the instant it's read by `/reauth/:nonce`, and expires automatically after 10 minutes even if unused, limiting the window in which a leaked link (e.g. shared chat history) could be replayed. The nonce only carries a `grantId` — never a token — so possessing a stale nonce value alone grants no access.
 - **No credential storage.** The Worker never sees or stores the user's NYCU SSO username/password — authentication happens entirely on NYCU's own login page during the OAuth redirect; the Worker only ever receives an authorization code, then an access token.
 - **Read-only wrapping of upstream tools.** The upstream exposes ten tools (see `upstream/snapshot.json`); the wrapper exposes nine of them. The exception is `journal_subscribe`: it modifies the user's account (`readOnlyHint: false`, and `destructiveHint: true` since late 2026), and the upstream documents it as "App-only tool invoked by journal widget controls, not by the model". The `fetch_account_page` pagination helper that earlier versions of this document mentioned (and intentionally left unwrapped) no longer exists upstream.
-- **Upstream internals are not relayed.** `REQUEST_FAILED` errors from the upstream include the URL (and IP) of its internal services. For the research tools (§5.3) the wrapper replaces these messages instead of passing them through.
+- **Upstream internals are not relayed.** `REQUEST_FAILED` errors from the upstream include the URL (and IP) of its internal services. The wrapper replaces these messages instead of passing them through (§5.3).
 - **Tool annotations (`readOnlyHint`, `destructiveHint`, etc., see §5) are advisory hints, not enforcement.** Per the MCP spec, clients must treat them as untrusted unless the server is trusted; whether a given AI workspace actually skips confirmation prompts based on them is entirely up to that client's own implementation.
 - **Blast radius of a leaked Cloudflare API token** is the Worker's own deployment and KV namespace — not NYCU's systems. A leaked Worker-hosted NYCU access token would expose that one user's own library account (their own loans/holds) for up to ~3 days, scoped to whatever the upstream API itself allows.
 - Anyone deploying this for users other than themselves should review NYCU Library's own terms of use for the MCP service (see §10) and this section before doing so.
@@ -145,7 +145,7 @@ Seven read-only upstream tools, wrapped under the same names and parameters. Opt
 | `journal_search` | exactly one of `query` / `issn`, `offset?` | `query`: `{data: {total, journals: [{id, title, issn, sjrValue, browzineEnabled}]}}`; `issn`: `{data: {issn, title, issueTitle, publishDate, total_articles, offset, articles: [...]}}`. |
 | `journal_subscriptions` | none | `{data: {total, journals: [...]}}`, each journal carrying the same latest-issue fields as the `issn` mode above. |
 
-They share one code path (`callResearchTool()` in `src/mcp-server.ts`, pure normalizers in `src/research-tools.ts`). Two upstream behaviors need explicit handling:
+All query tools, including `search` and `fetch`, share one code path: `runUpstreamTool()` in `src/upstream.ts`, which needs only an access token. Normalizers are pure functions in `src/research-tools.ts` and `src/library-tools.ts` (`search`/`fetch`). Two upstream behaviors need explicit handling:
 - Errors arrive with `isError: false` and a `{ "error", "message" }` JSON text; the wrapper converts them to `isError: true`.
 - List tools with no matches return an empty `content` array; the wrapper returns an explicit "no results" message.
 
@@ -198,7 +198,7 @@ There are two distinct error shapes, both returned with `isError: true` rather t
 
 The upstream (`mcp.lib.nycu.edu.tw`, `serverInfo`: `NYCU Library MCP Server` 1.16.0 as of 2026-10-08) speaks MCP over Streamable HTTP. Earlier versions of this document stated it ran the 2026-07-28 revision; on 2026-10-08, the same `@modelcontextprotocol/client` 2.0.0 the Worker uses (which supports up to 2026-07-28) negotiated **2025-06-18** with it. Whether the upstream changed or the earlier note was inaccurate is unknown — either way the SDK handles negotiation and the wrapper works unchanged. The wrapper talks to it using the official [`@modelcontextprotocol/client`](https://github.com/modelcontextprotocol/typescript-sdk) package (`Client` + `StreamableHTTPClientTransport`), which handles protocol version negotiation, request/response framing, and connection lifecycle internally.
 
-Concretely, `callUpstreamTool()` in `src/mcp-server.ts`:
+Concretely, `callUpstreamTool()` in `src/upstream.ts`:
 - Opens a fresh `StreamableHTTPClientTransport` per tool call, pointed at `UPSTREAM_MCP_URL`, with an `authProvider: { token: async () => accessToken }` supplying the cached NYCU bearer token.
 - Connects a `Client`, calls `client.callTool({ name, arguments })`, and closes the connection in a `finally` block regardless of outcome.
 - Catches `UnauthorizedError` (thrown by the transport when upstream returns 401) and rethrows it as the wrapper's own `AuthRequiredError`, which the query tools translate into the auth-required response shape described in §6.
@@ -252,7 +252,6 @@ When a tool call finds an expired or missing NYCU token, the query tools return 
 
 - Automated test suite via Vitest + `@cloudflare/vitest-pool-workers` (see `test/`), covering the normalization/routing pure functions, the MCP tool handlers, and `auth-handler.ts`'s routes — including the `/callback` success paths for both `mode: "initial"` (real DCR + `/authorize` + `completeAuthorization` against the actual `@cloudflare/workers-oauth-provider` logic, ending in a redirect back to the downstream client with its own code/state) and `mode: "reauth"` (existing grant's token refreshed in place, stale `session:<grantId>` cleared). CI runs the suite on every push/PR. Only the NYCU-side token exchange (`fetch(TOKEN_URL, ...)`) is mocked in these tests; manual verification via [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is still the way to exercise a real NYCU login end-to-end.
 - `journal_subscriptions` has only been checked against an account that follows no journals. Its per-journal fields follow the upstream's own widget code (`ui://widget/dashboard.html`), not a real response.
-- The error handling described in §5.3 does not apply to `search`/`fetch` yet: an upstream error there still falls through to the raw-preview fallback.
 - The response-normalization logic is written specifically against the current shape of NYCU Library's `viewType: "catalog"` and `viewType: "dashboard"` payloads; if NYCU changes their upstream schema, the normalizer will need corresponding updates.
 - No refresh-token support is possible on this wrapper's side, since NYCU's authorization server does not issue refresh tokens for this service. The `reauth` flow (§3.3) makes re-authenticating a one-click action, but the underlying ~3-day expiry cannot be eliminated.
 - Tool annotations (§5) are advisory only; whether a given MCP client actually uses them to skip confirmation prompts is outside this wrapper's control.

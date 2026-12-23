@@ -8,9 +8,9 @@ import {
   routePayload,
   buildCatalogResult,
   buildAccountResult,
-  buildErrorResult,
-  buildAuthRequiredResult,
-} from "../src/mcp-server";
+} from "../src/library-tools";
+import { buildAuthRequiredResult } from "../src/mcp-server";
+import { buildErrorResult } from "../src/upstream";
 
 // ---------------------------------------------------------------------------
 // normalize* — 這些函式吃的是 upstream 的原始 raw payload，欄位可能缺漏，

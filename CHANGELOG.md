@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `search`、`fetch` 也套用上游錯誤處理：上游回報錯誤時回傳清楚的 `isError: true` 訊息，不再落到 fallback 顯示原始內容（可能含上游內部網址）。
+
+### Changed
+
+- 內部重構，其他行為不變：`mcp-server.ts` 只留 MCP server 與授權相關邏輯。呼叫上游與工具定義移到 `src/upstream.ts`（`runUpstreamTool()`，只需要 access token），館藏與借閱的正規化移到 `src/library-tools.ts`。9 個查詢工具改用同一條流程。
+
 ## [1.7.1] - 2026-12-23
 
 ### Added
